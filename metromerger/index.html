@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <title>MetroMerger</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <!-- Global Analytics site tag (gtag.js)  -->
+        <script async src="https://www.googletagmanager.com/gtag/js?id=UA-5488840-4"></script>
+        <script>
+        window.dataLayer = window.dataLayer || [];
+        function gtag(){dataLayer.push(arguments);}
+        gtag('js', new Date());
+        gtag('config', 'UA-5488840-4');
+        </script>
+
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css"
+    />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+    <script
+      src="https://code.jquery.com/jquery-3.7.1.js"
+      integrity="sha256-eKhayi8LEQwp4NKxN+CfCh+3qOVUtJn3QNZ0TciWLP4="
+      crossorigin="anonymous">
+    </script>
+    <link
+      rel="stylesheet"
+      href="https://ajax.googleapis.com/ajax/libs/jqueryui/1.11.4/themes/smoothness/jquery-ui.css"
+    />
+    <script
+      src="https://code.jquery.com/ui/1.13.2/jquery-ui.js"
+      integrity="sha256-xLD7nhI62fcsEZK2/v8LsBcb4lG7dgULkuXoXB/j91c="
+      crossorigin="anonymous">
+    </script>
+    <link rel="stylesheet" href="style.css" />
+    <!-- Town data and boundaries embedded as scripts, so the page also works when opened directly from a file -->
+    <script src="data/redistricting2020.js"></script>
+    <script src="data/map.geojson.js"></script>
+    <script>
+      $(function () {
+        $("#accordion").accordion({
+          heightStyle: "content",
+        });
+      });
+    </script>
+  </head>
+  <body>
+    <div id="map"></div>
+
+    <div id="accordion">
+      <h3 id="region1_title">Metro Region 1</h3>
+      <div>
+        <div id="region1_text" class="merged_stats">No towns selected</div>
+        <ul id="region1_list" class="towns_list"></ul>
+        <small><a href="javascript:export_csv()">Export results</a></small>
+      </div>
+      <h3 id="region2_title">Metro Region 2</h3>
+      <div>
+        <div id="region2_text" class="merged_stats">No towns selected</div>
+        <ul id="region2_list" class="towns_list"></ul>
+        <small><a href="javascript:export_csv()">Export results</a></small>
+      </div>
+      <h3 id="region3_title">Metro Region 3</h3>
+      <div>
+        <div id="region3_text" class="merged_stats">No towns selected</div>
+        <ul id="region3_list" class="towns_list"></ul>
+        <small><a href="javascript:export_csv()">Export results</a></small>
+      </div>
+    </div>
+
+    <script type="text/javascript">
+      var map = L.map("map", {
+        center: [41.5, -72.71],
+        zoom: 9,
+        scrollWheelZoom: false,
+        zoomControl: false,
+      });
+
+      // customize source link to your GitHub repo
+      map.attributionControl.setPrefix(
+        // 'View <a href="https://github.com/ontheline/otl-metromerger" target="_blank">code on GitHub</a>, created with <a href="https://leafletjs.com/" title="A JS library for interactive maps">Leaflet</a>'
+        'View <a href="https://github.com/taoZurichLoaf/taoZurichLoaf.github.io/tree/master/metromerge" target="_blank">code on GitHub</a>, created with <a href="https://leafletjs.com/" title="A JS library for interactive maps">Leaflet</a>'
+      );
+      new L.tileLayer(
+        "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png?key=cb1_2lgt_1_9e472fb45845ca23e883e1aa",
+        {
+          attribution:
+            '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, &copy; <a href="https://carto.com/attribution/">Carto</a>',
+        }
+      ).addTo(map);
+
+      // move zoom control different corner
+      new L.Control.Zoom({ position: "topright" }).addTo(map);
+
+      // Data source shown in the info window and table header.
+      // Town figures come from data/redistricting2020.js, generated from
+      // "Redistricting Website Data (2020)(Display).csv" (2020 population, adults 18+ by race,
+      // House votes by party, and party registration).
+      var datasetYear = 2020;
+      var datasetLabel = "Redistricting Website Data (2020)";
+
+      // Fields copied from each town into a region. Order matters: see townRecord() and update_list().
+      var townFields = ["population", "white18", "nonwhite18", "demVotes", "repVotes", "regRep", "regDem"];
+
+      var geojson;
+
+      // Create 3 region-builders and arrays
+      var poly_colors = ["green", "blue", "purple"];
+      var towns = [[], [], []];
+      var i;
+
+      // style initial map in gray tone
+      function style(feature) {
+        return {
+          fillColor: "gray",
+          weight: 2,
+          opacity: 1,
+          color: "white",
+          dashArray: "3",
+          fillOpacity: 0.5,
+        };
+      }
+      // display data when hovering
+      function highlightFeature(e) {
+        var layer = e.target;
+        info.update(layer.feature.properties);
+      }
+
+      // export results to text file for 3 regions
+      function export_csv() {
+        var csvContent = "data:text/plain;charset=utf-8,";
+        for (var i = 0; i < 3; i++) {
+          csvContent += "Region " + (i + 1) + ":\r\n";
+          csvContent += update_list(i, 1);
+          csvContent += "\r\n\r\n\r\n";
+        }
+
+        var encodedUri = encodeURI(csvContent);
+        var link = document.createElement("a");
+        link.setAttribute("href", encodedUri);
+        link.setAttribute("download", "MetroMergerResults.txt");
+
+        link.click();
+      }
+
+      for (key in poly_colors) {
+        var index_for_text = parseInt(key) + 1;
+        $("#region" + index_for_text + "_title").css("color", poly_colors[key]);
+      }
+
+      // Build the record stored for a town inside a region: {name, population, white18, ...}
+      function townRecord(props) {
+        var rec = { name: props.name };
+        for (var f = 0; f < townFields.length; f++) {
+          rec[townFields[f]] = props[townFields[f]];
+        }
+        return rec;
+      }
+
+      // Percent of numerator over denominator, one decimal, or "-" when undefined
+      function pct(num, den) {
+        if (!den || isNaN(num) || isNaN(den)) {
+          return "-";
+        }
+        return (Math.round((num / den) * 1000) / 10).toFixed(1) + "%";
+      }
+
+      // The four summary measures shown for a town or a merged region
+      function measures(rec) {
+        return {
+          population: comma(rec.population),
+          adultsNonWhite: pct(rec.nonwhite18, rec.white18 + rec.nonwhite18),
+          demVote: pct(rec.demVotes, rec.demVotes + rec.repVotes),
+          demReg: pct(rec.regDem, rec.regDem + rec.regRep),
+        };
+      }
+
+      // Update display list
+      function update_list(region, for_export) {
+        var region_text = "";
+        var index_for_text = region + 1;
+        var towns_present = 0;
+
+        // running totals for the merged region
+        var sum = { name: "Total" };
+        for (var f = 0; f < townFields.length; f++) {
+          sum[townFields[f]] = 0;
+        }
+
+        for (key in towns[region]) {
+          var t = towns[region][key];
+          var m = measures(t);
+          if (for_export) {
+            region_text += "- " + t.name + "\r\n";
+          } else {
+            region_text +=
+              "<tr>" +
+              "<td style='text-align: left'>" + t.name + "</td>" +
+              "<td style='text-align: right;'>" + m.population + "</td>" +
+              "<td style='text-align: right;'>" + m.adultsNonWhite + "</td>" +
+              "<td style='text-align: right;'>" + m.demVote + "</td>" +
+              "<td style='text-align: right;'>" + m.demReg + "</td>" +
+              "</tr>";
+          }
+          for (var f = 0; f < townFields.length; f++) {
+            sum[townFields[f]] += t[townFields[f]];
+          }
+          towns_present = 1;
+        }
+
+        var ms = measures(sum);
+
+        if (for_export) {
+          var ret =
+            ms.population + " people (" + datasetYear + ")\r\n" +
+            ms.adultsNonWhite + " of adults 18+ are non-white\r\n" +
+            ms.demVote + " Democratic share of House vote\r\n" +
+            ms.demReg + " Democratic share of party registration\r\n\r\n" +
+            region_text;
+          return ret;
+        } else {
+          if (towns_present) {
+            var total =
+              "<tr>" +
+              "<td><strong>Total</strong></td>" +
+              "<td style='text-align: right'><strong>" + ms.population + "</strong></td>" +
+              "<td style='text-align: right'><strong>" + ms.adultsNonWhite + "</strong></td>" +
+              "<td style='text-align: right'><strong>" + ms.demVote + "</strong></td>" +
+              "<td style='text-align: right'><strong>" + ms.demReg + "</strong></td>" +
+              "</tr>";
+            $("#region" + index_for_text + "_text").html(
+              "<table style='border-collapse: collapse;'>" +
+                "<tr><th>Town</th><th>Population " + datasetYear + "</th><th>Non-white adults</th><th>Dem. House vote</th><th>Dem. registration</th></tr>" +
+                region_text +
+                total +
+                "</table>"
+            );
+          } else {
+            $("#region" + index_for_text + "_text").html("No towns selected");
+          }
+        }
+      }
+
+      function chooseFeature(e) {
+        var layer = e.target;
+        var selected_region_num = $("#accordion").accordion("option", "active");
+        var town_id = parseInt(layer._leaflet_id);
+
+        if (layer.feature.properties.region == undefined) {
+          // not selected region
+          layer.setStyle({
+            fillColor: poly_colors[selected_region_num],
+            fillOpacity: 0.7,
+          });
+          layer.feature.properties.region = selected_region_num;
+
+          towns[selected_region_num][town_id] = townRecord(layer.feature.properties);
+          update_list(selected_region_num);
+        } else if (layer.feature.properties.region == selected_region_num) {
+          // deselect region
+          layer.setStyle({
+            fillColor: "gray",
+            fillOpacity: 0.5,
+          });
+          layer.feature.properties.region = undefined;
+
+          delete towns[selected_region_num][town_id];
+          update_list(selected_region_num);
+        } else {
+          // switch polygon to another region
+          layer.setStyle({
+            fillColor: poly_colors[selected_region_num],
+            fillOpacity: 0.7,
+          });
+
+          delete towns[layer.feature.properties.region][town_id];
+          towns[selected_region_num][town_id] = townRecord(layer.feature.properties);
+
+          update_list(layer.feature.properties.region);
+          update_list(selected_region_num);
+
+          layer.feature.properties.region = selected_region_num;
+        }
+
+        // updates display
+        info.update(layer.feature.properties);
+      }
+
+      // double-click clears a town from whichever region holds it
+      function resetFeature(e) {
+        var layer = e.target;
+        var region = layer.feature.properties.region;
+
+        geojson.resetStyle(layer);
+
+        if (region != undefined) {
+          delete towns[region][parseInt(layer._leaflet_id)];
+          layer.feature.properties.region = undefined;
+          update_list(region);
+        }
+
+        info.update(layer.feature.properties);
+      }
+
+      // event listeners for hovering or clicking on polygons
+      function onEachFeature(feature, layer) {
+        layer.on({
+          mouseover: highlightFeature,
+          click: chooseFeature,
+          dblclick: resetFeature,
+        });
+      }
+
+      // Convert array of town records into a dictionary {TOWN -> {data}, ...}
+      var town2data = {};
+      for (let i = 0; i < localTownData.length; i++) {
+        var rec = {};
+        for (var f = 0; f < townFields.length; f++) {
+          rec[townFields[f]] = localTownData[i][townFields[f]];
+        }
+        town2data[localTownData[i].town.toUpperCase()] = rec;
+      }
+
+      // Assign data to each town boundary
+      var geojsonData = localGeojsonData;
+      for (let i = 0; i < geojsonData.features.length; i++) {
+        Object.assign(
+          geojsonData.features[i].properties,
+          town2data[geojsonData.features[i].properties.name.toUpperCase()]
+        );
+      }
+
+      geojson = L.geoJson(geojsonData, {
+        style: style,
+        onEachFeature: onEachFeature,
+      });
+
+      geojson.addTo(map);
+
+      // set up the info window
+      var info = L.control({ position: "topleft" }); // location of infobox
+      info.onAdd = function (map) {
+        this._div = L.DomUtil.create("div", "info"); // create a div with a class "info"
+        this.update();
+        return this._div;
+      };
+
+      // update the control info window based on feature properties passed
+      info.update = function (props) {
+        var body;
+        if (props) {
+          var m = measures(props);
+          body =
+            "<b>" + props.name + "</b><br />" +
+            m.population + " people (" + datasetYear + ")<br />" +
+            m.adultsNonWhite + " of adults 18+ are non-white" +
+            " <span class='source'>(" + comma(props.nonwhite18) + " of " + comma(props.white18 + props.nonwhite18) + ")</span><br />" +
+            m.demVote + " Democratic share of House vote" +
+            " <span class='source'>(D " + comma(props.demVotes) + " / R " + comma(props.repVotes) + ")</span><br />" +
+            m.demReg + " Democratic share of party registration" +
+            " <span class='source'>(D " + comma(props.regDem) + " / R " + comma(props.regRep) + ")</span><br />" +
+            "<span class='source'>Source: " + datasetLabel + "</span>";
+        } else {
+          body = "Hover over a town";
+        }
+        this._div.innerHTML =
+          "<h4>Click to merge Connecticut towns<br />into hypothetical metro regions:</h4>" + body;
+      };
+      info.addTo(map);
+
+      // add thousands separators; negative numbers in parentheses
+      function comma(val) {
+        if (isNaN(val)) {return '-'}
+
+        num = val;
+        val = Math.round(val);
+        while (/(\d+)(\d{3})/.test(val.toString())) {
+          val = val.toString().replace(/(\d+)(\d{3})/, "$1" + "," + "$2");
+        }
+        if (val == "-") {
+          return val;
+        } else if (num < 0) {
+          return "(" + val.replace("-", "") + ")";
+        } else {
+          return "" + val;
+        }
+      }
+    </script>
+  </body>
+</html>
