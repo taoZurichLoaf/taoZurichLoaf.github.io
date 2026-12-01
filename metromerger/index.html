@@ -48,25 +48,43 @@
   <body>
     <div id="map"></div>
 
+    <div id="panel">
+    <div id="town_picker" class="town-picker">
+      <label for="town_select">Add a town to the open district:</label><br />
+      <select id="town_select"><option value="">Select a town…</option></select>
+    </div>
     <div id="accordion">
-      <h3 id="region1_title">Metro Region 1</h3>
+      <h3 id="region1_title">District 1</h3>
       <div>
         <div id="region1_text" class="merged_stats">No towns selected</div>
         <ul id="region1_list" class="towns_list"></ul>
-        <small><a href="javascript:export_csv()">Export results</a></small>
+        <small><a href="javascript:export_csv()">Export results</a> | <a href="javascript:clear_district(0)">Clear district 1</a> | <a href="javascript:clear_all()">Clear all</a></small>
       </div>
-      <h3 id="region2_title">Metro Region 2</h3>
+      <h3 id="region2_title">District 2</h3>
       <div>
         <div id="region2_text" class="merged_stats">No towns selected</div>
         <ul id="region2_list" class="towns_list"></ul>
-        <small><a href="javascript:export_csv()">Export results</a></small>
+        <small><a href="javascript:export_csv()">Export results</a> | <a href="javascript:clear_district(1)">Clear district 2</a> | <a href="javascript:clear_all()">Clear all</a></small>
       </div>
-      <h3 id="region3_title">Metro Region 3</h3>
+      <h3 id="region3_title">District 3</h3>
       <div>
         <div id="region3_text" class="merged_stats">No towns selected</div>
         <ul id="region3_list" class="towns_list"></ul>
-        <small><a href="javascript:export_csv()">Export results</a></small>
+        <small><a href="javascript:export_csv()">Export results</a> | <a href="javascript:clear_district(2)">Clear district 3</a> | <a href="javascript:clear_all()">Clear all</a></small>
       </div>
+      <h3 id="region4_title">District 4</h3>
+      <div>
+        <div id="region4_text" class="merged_stats">No towns selected</div>
+        <ul id="region4_list" class="towns_list"></ul>
+        <small><a href="javascript:export_csv()">Export results</a> | <a href="javascript:clear_district(3)">Clear district 4</a> | <a href="javascript:clear_all()">Clear all</a></small>
+      </div>
+      <h3 id="region5_title">District 5</h3>
+      <div>
+        <div id="region5_text" class="merged_stats">No towns selected</div>
+        <ul id="region5_list" class="towns_list"></ul>
+        <small><a href="javascript:export_csv()">Export results</a> | <a href="javascript:clear_district(4)">Clear district 5</a> | <a href="javascript:clear_all()">Clear all</a></small>
+      </div>
+    </div>
     </div>
 
     <script type="text/javascript">
@@ -79,8 +97,7 @@
 
       // customize source link to your GitHub repo
       map.attributionControl.setPrefix(
-        // 'View <a href="https://github.com/ontheline/otl-metromerger" target="_blank">code on GitHub</a>, created with <a href="https://leafletjs.com/" title="A JS library for interactive maps">Leaflet</a>'
-        'View <a href="https://github.com/taoZurichLoaf/taoZurichLoaf.github.io/tree/master/metromerge" target="_blank">code on GitHub</a>, created with <a href="https://leafletjs.com/" title="A JS library for interactive maps">Leaflet</a>'
+        'View <a href="https://github.com/ontheline/otl-metromerger" target="_blank">code on GitHub</a>, created with <a href="https://leafletjs.com/" title="A JS library for interactive maps">Leaflet</a>'
       );
       new L.tileLayer(
         "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png?key=cb1_2lgt_1_9e472fb45845ca23e883e1aa",
@@ -105,9 +122,9 @@
 
       var geojson;
 
-      // Create 3 region-builders and arrays
-      var poly_colors = ["green", "blue", "purple"];
-      var towns = [[], [], []];
+      // Create 5 district-builders and arrays (one color and one town list per district)
+      var poly_colors = ["green", "blue", "purple", "darkorange", "brown"];
+      var towns = poly_colors.map(function () { return []; });
       var i;
 
       // style initial map in gray tone
@@ -127,11 +144,11 @@
         info.update(layer.feature.properties);
       }
 
-      // export results to text file for 3 regions
+      // export results to text file for all districts
       function export_csv() {
         var csvContent = "data:text/plain;charset=utf-8,";
-        for (var i = 0; i < 3; i++) {
-          csvContent += "Region " + (i + 1) + ":\r\n";
+        for (var i = 0; i < poly_colors.length; i++) {
+          csvContent += "District " + (i + 1) + ":\r\n";
           csvContent += update_list(i, 1);
           csvContent += "\r\n\r\n\r\n";
         }
@@ -142,6 +159,28 @@
         link.setAttribute("download", "MetroMergerResults.txt");
 
         link.click();
+      }
+
+      // remove every town from one district and return those towns to gray
+      function clear_district(region) {
+        geojson.eachLayer(function (layer) {
+          if (layer.feature.properties.region == region) {
+            geojson.resetStyle(layer);
+            layer.feature.properties.region = undefined;
+          }
+        });
+        towns[region] = [];
+        update_list(region);
+      }
+
+      // clear all districts (asks first, since it wipes every selection)
+      function clear_all() {
+        if (!confirm("Clear the towns from all districts?")) {
+          return;
+        }
+        for (var i = 0; i < poly_colors.length; i++) {
+          clear_district(i);
+        }
       }
 
       for (key in poly_colors) {
@@ -338,6 +377,34 @@
 
       geojson.addTo(map);
 
+      // Dropdown above District 1 to pick a town by name; it is added to the district that is open
+      var townSelect = document.getElementById("town_select");
+      geojson.getLayers()
+        .sort(function (a, b) {
+          return a.feature.properties.name.localeCompare(b.feature.properties.name);
+        })
+        .forEach(function (layer) {
+          var opt = document.createElement("option");
+          opt.value = geojson.getLayerId(layer);
+          opt.textContent = layer.feature.properties.name;
+          townSelect.appendChild(opt);
+        });
+
+      townSelect.addEventListener("change", function () {
+        if (this.value === "") {
+          return;
+        }
+        var layer = geojson.getLayer(parseInt(this.value));
+        var active = $("#accordion").accordion("option", "active");
+        if (layer.feature.properties.region != active) {
+          // same as clicking a town not yet in this district: adds it or moves it here
+          chooseFeature({ target: layer });
+        } else {
+          info.update(layer.feature.properties);
+        }
+        this.value = ""; // reset so the next pick (even the same town) registers
+      });
+
       // set up the info window
       var info = L.control({ position: "topleft" }); // location of infobox
       info.onAdd = function (map) {
@@ -365,7 +432,7 @@
           body = "Hover over a town";
         }
         this._div.innerHTML =
-          "<h4>Click to merge Connecticut towns<br />into hypothetical metro regions:</h4>" + body;
+          "<h4>Click to merge Connecticut towns<br />into hypothetical districts:</h4>" + body;
       };
       info.addTo(map);
 

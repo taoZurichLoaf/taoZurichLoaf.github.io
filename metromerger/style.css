@@ -8,13 +8,24 @@
 #body {
   font: 14px/16px Arial, Helvetica, sans-serif;
 }
-#accordion {
+/* town dropdown + district accordion, stacked in the bottom-left corner */
+#panel {
   position: absolute;
   bottom: 1%; /* or top: 20% */
   left: 1%;
   width: 470px; /* wide enough for the five-column results table */
   font: 14px/16px Arial, Helvetica, sans-serif;
   z-index: 9999;
+}
+#accordion {
+  font: 14px/16px Arial, Helvetica, sans-serif; /* override jQuery UI's default font */
+}
+#town_picker {
+  margin-bottom: 4px;
+  padding: 6px 8px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid #c5c5c5;
+  border-radius: 3px;
 }
 #accordion .ui-accordion-content {
   padding: 6px;
@@ -49,4 +60,9 @@
 .source, .source a {
   font-size: 0.9em;
   color: gray;
+}
+.town-picker select {
+  margin-top: 4px;
+  width: 100%;
+  font: inherit;
 }
