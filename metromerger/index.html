@@ -87,6 +87,29 @@
     </div>
     </div>
 
+    <!-- "How to use" help window, opened from the link in the top-left info box -->
+    <dialog id="howto" aria-labelledby="howto_title">
+      <h3 id="howto_title">How to use this map</h3>
+      <ol>
+        <li><b>Pick a district.</b> In the bottom-left panel, click a district header
+          (District 1&ndash;5) to open it. Towns you add go into the open district.</li>
+        <li><b>Add towns.</b> Click a town on the map, or choose one from the
+          &ldquo;Add a town&rdquo; dropdown above District 1.</li>
+        <li><b>Move or remove towns.</b> Clicking a town that is in another district moves it
+          into the open one. Clicking a town already in the open district removes it.
+          Double-click any town to remove it from its district.</li>
+        <li><b>Read the results.</b> Hover over a town to see its figures in the top-left box.
+          Each district shows a table of its towns and totals: population, share of adults
+          who are non-white, Democratic share of the House vote, and Democratic share of
+          party registration.</li>
+        <li><b>Clear or export.</b> &ldquo;Clear district&rdquo; empties one district;
+          &ldquo;Clear all&rdquo; empties every district. &ldquo;Export results&rdquo;
+          downloads a text file listing all districts.</li>
+      </ol>
+      <p class="source">Data: Redistricting Website Data (2020).</p>
+      <form method="dialog"><button>Close</button></form>
+    </dialog>
+
     <script type="text/javascript">
       var map = L.map("map", {
         center: [41.5, -72.71],
@@ -413,6 +436,11 @@
         return this._div;
       };
 
+      // open the "How to use" help window
+      function openHowTo() {
+        document.getElementById("howto").showModal();
+      }
+
       // update the control info window based on feature properties passed
       info.update = function (props) {
         var body;
@@ -432,7 +460,9 @@
           body = "Hover over a town";
         }
         this._div.innerHTML =
-          "<h4>Click to merge Connecticut towns<br />into hypothetical districts:</h4>" + body;
+          "<h4>Click to merge Connecticut towns<br />into hypothetical districts:</h4>" +
+          "<a href='#' class='howto-link' onclick='openHowTo(); return false;'>How to use this map</a><br />" +
+          body;
       };
       info.addTo(map);
 
